@@ -1,0 +1,56 @@
+services:
+  api:
+    build:
+      context: .
+      dockerfile: src/Dockerfile
+    container_name: fastapi-blog-api
+    volumes:
+      - ./src:/app/src
+    env_file:
+      - .env
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+
+  db:
+    image: postgres:17-alpine
+    container_name: fastapi-blog-db
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "54038:5432"
+    env_file:
+      - .env
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+  
+  redis:
+    image: redis
+    container_name: fastapi-blog-redis
+    ports:
+      - "63079:6379"
+
+  worker:
+    build:
+      context: .
+      dockerfile: src/Dockerfile
+    container_name: fastapi-blog-worker
+    command: celery -A core.celery.celery_app worker --loglevel=info
+    volumes:
+      - ./src:/app/src
+    env_file:
+      - .env
+    depends_on:
+      - redis
+      - db
+
+volumes:
+  postgres_data:
